@@ -35,28 +35,59 @@ export const login = async (username, password) => {
 }
 
 export const saveDesktopState = async (data) => {
+  console.log('saveDesktopState 被调用，用户:', data.username, '图标数量:', data.icons?.length)
+  
+  try {
+    localStorage.setItem(`desktop_${data.username}`, JSON.stringify(data.icons))
+    console.log('已保存到本地存储')
+  } catch (localErr) {
+    console.error('本地存储保存失败:', localErr)
+  }
+  
   try {
     const response = await api.post('/desktop/save', data)
+    console.log('已保存到后端API')
     return response.data
   } catch (error) {
-    console.log('使用本地存储保存桌面状态')
-    localStorage.setItem(`desktop_${data.username}`, JSON.stringify(data.icons))
-    return { success: true }
+    console.log('后端API保存失败，但已保存到本地存储')
+    return { success: true, fromLocalStorage: true }
   }
 }
 
 export const getDesktopState = async (username) => {
+  console.log('getDesktopState 被调用，用户:', username)
+  
+  let localData = null
   try {
-    const response = await api.get(`/desktop/state/${username}`)
-    return response.data
-  } catch (error) {
-    console.log('使用本地存储加载桌面状态')
     const saved = localStorage.getItem(`desktop_${username}`)
     if (saved) {
-      return { success: true, icons: JSON.parse(saved) }
+      localData = JSON.parse(saved)
+      console.log('从本地存储加载到数据，图标数量:', localData?.length)
     }
-    return { success: false, icons: [] }
+  } catch (localErr) {
+    console.error('本地存储读取失败:', localErr)
   }
+  
+  try {
+    const response = await api.get(`/desktop/state/${username}`)
+    console.log('从后端API加载到数据:', response.data)
+    
+    if (response.data && response.data.icons && response.data.icons.length > 0) {
+      try {
+        localStorage.setItem(`desktop_${username}`, JSON.stringify(response.data.icons))
+      } catch (e) {}
+      return response.data
+    }
+  } catch (error) {
+    console.log('后端API加载失败，使用本地存储数据')
+  }
+  
+  if (localData && Array.isArray(localData) && localData.length > 0) {
+    return { success: true, icons: localData, fromLocalStorage: true }
+  }
+  
+  console.log('没有找到任何保存的数据')
+  return { success: false, icons: [] }
 }
 
 export const saveFile = async (data) => {

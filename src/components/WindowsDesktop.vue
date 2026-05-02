@@ -366,16 +366,27 @@ const handleLogout = () => {
 }
 
 const saveUserState = async () => {
-  if (!props.user) return
+  if (!props.user) {
+    console.log('用户未登录，跳过保存状态')
+    return
+  }
+  
+  console.log('正在保存桌面状态，图标数量:', desktopIcons.value.length)
   
   try {
-    await api.saveDesktopState({
+    const result = await api.saveDesktopState({
       username: props.user.username,
       icons: desktopIcons.value
     })
+    console.log('保存状态结果:', result)
   } catch (err) {
-    console.log('使用本地存储保存状态')
-    localStorage.setItem(`desktop_${props.user.username}`, JSON.stringify(desktopIcons.value))
+    console.log('API保存失败，使用本地存储保存状态:', err)
+    try {
+      localStorage.setItem(`desktop_${props.user.username}`, JSON.stringify(desktopIcons.value))
+      console.log('本地存储保存成功')
+    } catch (localErr) {
+      console.error('本地存储保存失败:', localErr)
+    }
   }
 }
 
@@ -387,17 +398,31 @@ const loadUserState = async () => {
   
   try {
     const response = await api.getDesktopState(props.user.username)
-    if (response.data && response.data.icons && response.data.icons.length > 0) {
-      desktopIcons.value = response.data.icons
+    if (response && response.icons && response.icons.length > 0) {
+      desktopIcons.value = response.icons
+      console.log('从API加载桌面状态成功，图标数量:', response.icons.length)
     } else {
+      console.log('API返回空图标列表，使用默认图标')
       desktopIcons.value = [...defaultIcons]
     }
   } catch (err) {
-    console.log('尝试从本地存储加载')
-    const saved = localStorage.getItem(`desktop_${props.user.username}`)
-    if (saved) {
-      desktopIcons.value = JSON.parse(saved)
-    } else {
+    console.log('API加载失败，尝试从本地存储加载:', err)
+    try {
+      const saved = localStorage.getItem(`desktop_${props.user.username}`)
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          desktopIcons.value = parsed
+          console.log('从本地存储加载成功，图标数量:', parsed.length)
+        } else {
+          desktopIcons.value = [...defaultIcons]
+        }
+      } else {
+        console.log('本地存储中没有保存的状态，使用默认图标')
+        desktopIcons.value = [...defaultIcons]
+      }
+    } catch (localErr) {
+      console.error('本地存储加载失败:', localErr)
       desktopIcons.value = [...defaultIcons]
     }
   }
